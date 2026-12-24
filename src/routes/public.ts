@@ -44,7 +44,10 @@ async function signupPage(req: Request, res: Response, m: Partial<Member> = {}, 
   if (prefill) res.setHeader('Cache-Control', 'private, no-store');
   const body = html`
     <div class="hero">
-      <h1>Devenir membre de ${s.org_name}</h1>
+      <div class="hero-title">
+        <h1>Devenir membre de ${s.org_name}</h1>
+        <a class="btn btn-secondary" href="/soutenir">${icon('heart')}ou faire un don</a>
+      </div>
       <p>${s.signup_intro}</p>
     </div>
     <div class="type-cards">${types.map((t) => html`<div class="type-card">
