@@ -313,6 +313,8 @@ body.public, body.portal { min-height: 100vh; display: flex; flex-direction: col
 .hero { padding: 18px 0 6px; }
 .hero h1 { font-size: 30px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 8px; }
 .hero p { color: var(--text-2); font-size: 15px; max-width: 620px; }
+.hero-title { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; margin-bottom: 8px; }
+.hero-title h1 { margin-bottom: 0; }
 .type-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .type-card { display: flex; flex-direction: column; gap: 4px; padding: 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .type-card p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
