@@ -92,7 +92,7 @@ export async function housekeeping(): Promise<void> {
 app.get('/taches/quotidiennes', async (req, res) => {
   const auth = String(req.headers.authorization || '');
   if (!config.cronSecret || !safeEqual(auth, `Bearer ${config.cronSecret}`)) return void res.status(401).json({ error: 'non autorisé' });
-  await loadSettings();
+  await loadSettings(true);
   await housekeeping();
   // Comptes supprimés sur le portail : copie locale effacée (rattrapage quotidien)
   const portail = await syncPortalDeletions().catch((e: Error) => ({ error: e.message }));
@@ -113,7 +113,7 @@ app.post('/sso/suppression-portail', portalDeletionSignal);
 
 // Webhook Stripe : corps brut nécessaire pour vérifier la signature (avant tout autre parseur)
 app.use('/webhooks', express.raw({ type: 'application/json', limit: '512kb' }), async (_req, _res, next) => {
-  await loadSettings();
+  await loadSettings(true);
   next();
 }, webhookRoutes);
 

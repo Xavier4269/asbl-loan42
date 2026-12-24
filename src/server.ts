@@ -7,12 +7,12 @@ import { runReminders } from './jobs/reminders.ts';
 import app, { housekeeping } from './app.ts';
 
 await migrate();
-await loadSettings();
+await loadSettings(true);
 
 const safe = (name: string, fn: () => Promise<unknown>) => () => void fn().catch((e) => console.error(`Tâche ${name} :`, e));
 setInterval(safe('e-mails', processOutbox), 30_000).unref();
 setInterval(safe('nettoyage', housekeeping), 15 * 60_000).unref();
-setInterval(safe('relances', async () => { await loadSettings(); await runReminders(); }), 60 * 60_000).unref();
+setInterval(safe('relances', async () => { await loadSettings(true); await runReminders(); }), 60 * 60_000).unref();
 setTimeout(safe('démarrage', async () => { await housekeeping(); await runReminders(); await processOutbox(); }), 3_000).unref();
 
 app.listen(config.port, async () => {
