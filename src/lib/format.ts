@@ -1,16 +1,35 @@
-const eurFmt = new Intl.NumberFormat('fr-BE', { style: 'currency', currency: 'EUR' });
-const numFmt = new Intl.NumberFormat('fr-BE');
+import { currentLang, intlLocale } from './i18n.ts';
 
-export const eur = (cents: number | null | undefined): string => eurFmt.format((cents ?? 0) / 100);
-export const num = (n: number | null | undefined): string => numFmt.format(n ?? 0);
-export const pct = (n: number): string => `${Math.round(n)} %`;
+/**
+ * Mise en forme des dates, nombres et montants dans la langue de la requête (Intl).
+ * Le français garde ses formes habituelles (« 09/12/2026 », « 09/12/2026 à 14:30 », « 12 % »).
+ */
+const cache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
+function cached<T extends Intl.NumberFormat | Intl.DateTimeFormat>(kind: string, make: (loc: string) => T): T {
+  const loc = intlLocale();
+  const key = `${kind}|${loc}`;
+  let f = cache.get(key) as T | undefined;
+  if (!f) {
+    f = make(loc);
+    if (cache.size < 2000) cache.set(key, f);
+  }
+  return f;
+}
+const isFr = () => currentLang().code === 'fr';
 
-/** "1 234,56" | "1234.56" | "12" -> centimes. NaN si invalide. */
+export const eur = (cents: number | null | undefined): string =>
+  cached('eur', (l) => new Intl.NumberFormat(l, { style: 'currency', currency: 'EUR' })).format((cents ?? 0) / 100);
+export const num = (n: number | null | undefined): string => cached('num', (l) => new Intl.NumberFormat(l)).format(n ?? 0);
+export const pct = (n: number): string =>
+  isFr() ? `${Math.round(n)} %` : cached('pct', (l) => new Intl.NumberFormat(l, { style: 'percent', maximumFractionDigits: 0 })).format(Math.round(n) / 100);
+
+/** "1 234,56" | "1234.56" | "1,234.56" | "12" -> centimes. NaN si invalide. */
 export function parseMoney(input: unknown): number {
   if (typeof input !== 'string' && typeof input !== 'number') return NaN;
   let s = String(input).trim().replace(/[\s €]/g, '');
   if (s === '') return NaN;
-  if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
+  // Virgule et point : le dernier des deux sépare les décimales (« 1.234,56 » ou « 1,234.56 »)
+  if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
   else s = s.replace(',', '.');
   if (!/^-?\d+(\.\d{1,2})?$/.test(s)) return NaN;
   return Math.round(Number(s) * 100);
@@ -69,6 +88,7 @@ export function fmtDate(value: string | null | undefined): string {
   const s = value.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return value;
   const [y, m, d] = s.split('-');
+  if (!isFr()) return cached('date', (l) => new Intl.DateTimeFormat(l, { timeZone: 'UTC', dateStyle: 'short' })).format(new Date(`${s}T12:00:00Z`));
   return `${d}/${m}/${y}`;
 }
 
@@ -78,19 +98,28 @@ export function fmtDateTime(value: string | null | undefined): string {
   const iso = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString('fr-BE', { timeZone: 'Europe/Brussels', dateStyle: 'short', timeStyle: 'short' });
+  return cached('dt', (l) => new Intl.DateTimeFormat(l, { timeZone: 'Europe/Brussels', dateStyle: 'short', timeStyle: 'short' })).format(d);
 }
 
 /** Date + heure d'un événement (stockée en heure locale YYYY-MM-DDTHH:MM). */
 export function fmtLocalDateTime(value: string | null | undefined): string {
   if (!value) return '—';
   const [date, time] = value.split('T');
+  if (time && !isFr() && isDate(date) && /^\d{2}:\d{2}/.test(time)) {
+    // Heure « murale » de l'événement : affichée telle quelle, sans conversion de fuseau
+    return cached('localdt', (l) => new Intl.DateTimeFormat(l, { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' })).format(new Date(`${date}T${time.slice(0, 5)}:00Z`));
+  }
   return time ? `${fmtDate(date)} à ${time.slice(0, 5)}` : fmtDate(date);
 }
 
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+/** Mois abrégé (1 à 12) : « janv », « déc » (forme abrégée de la langue ailleurs). */
+export const monthShort = (m: number): string =>
+  isFr() ? (MONTHS[m - 1] ?? '').replace(/\.$/, '') : cached('mshort', (l) => new Intl.DateTimeFormat(l, { timeZone: 'UTC', month: 'short' })).format(new Date(Date.UTC(2026, m - 1, 15, 12)));
+/** Mois abrégé d'un 'AAAA-MM' : « déc. 26 » (forme abrégée de la langue ailleurs). */
 export const monthLabel = (ym: string): string => {
   const [y, m] = ym.split('-');
+  if (!isFr()) return cached('month', (l) => new Intl.DateTimeFormat(l, { timeZone: 'UTC', month: 'short', year: '2-digit' })).format(new Date(`${ym.slice(0, 7)}-15T12:00:00Z`));
   return `${MONTHS[Number(m) - 1]} ${y.slice(2)}`;
 };
 

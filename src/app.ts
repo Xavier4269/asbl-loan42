@@ -14,6 +14,7 @@ import { appPage, publicPage } from './views/layout.ts';
 import { empty } from './views/ui.ts';
 import { runReminders } from './jobs/reminders.ts';
 
+import langRoutes, { langMiddleware } from './routes/lang.ts';
 import authRoutes from './routes/auth.ts';
 import ssoRoutes from './routes/sso.ts';
 import publicRoutes from './routes/public.ts';
@@ -120,6 +121,8 @@ app.use('/webhooks', express.raw({ type: 'application/json', limit: '512kb' }), 
 app.use(express.urlencoded({ extended: false, limit: '300kb', parameterLimit: 3000 }));
 app.use(sessionMiddleware);
 app.use(csrfMiddleware);
+// Langue de la requête (sélecteur, compte, navigateur) : traduction et formats de toute la suite
+app.use(langMiddleware);
 app.use((req, res, next) => {
   // Les pages authentifiées ne doivent pas être mises en cache
   if (req.user) res.setHeader('Cache-Control', 'no-store');
@@ -129,6 +132,7 @@ app.use((req, res, next) => {
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
+app.use(langRoutes);
 app.use(ssoRoutes);
 app.use(authRoutes);
 app.use(publicRoutes);

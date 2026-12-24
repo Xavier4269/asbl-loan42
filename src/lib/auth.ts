@@ -19,6 +19,8 @@ export interface User {
   totp_secret_enc: string | null;
   totp_last_step: number;
   active: number;
+  /** Langue préférée (interface et e-mails), choisie dans le sélecteur. */
+  locale: string | null;
 }
 
 interface SessionRow {
@@ -126,6 +128,8 @@ export async function ownMemberId(user: User): Promise<number | null> {
 const SESSION_COOKIE = config.secureCookies ? '__Host-socius_sid' : 'socius_sid';
 const XSRF_COOKIE = config.secureCookies ? '__Host-socius_xsrf' : 'socius_xsrf';
 export const FLASH_COOKIE = 'socius_flash';
+/** Langue choisie dans le sélecteur (préférence, sans donnée personnelle). */
+export const LANG_COOKIE = 'socius_lang';
 /** Session ouverte dans le cadre (iframe) du portail : cookie à part, limité au portail (voir cookieOptions). */
 const FRAME_SESSION_COOKIE = `${SESSION_COOKIE}_portail`;
 
@@ -149,6 +153,12 @@ function cookieOptions(res: Response) {
 }
 
 const sessionCookie = (req: Request): string => (isEmbedded(req) ? FRAME_SESSION_COOKIE : SESSION_COOKIE);
+
+/** Adresse de retour sûre : chemin local uniquement (pas de redirection ouverte). */
+export function safeNext(next: unknown): string {
+  const n = typeof next === 'string' ? next : '';
+  return /^\/(?![/\\])[\w\-/?=&%.]*$/.test(n) ? n : '';
+}
 
 export function parseCookies(req: Request): Record<string, string> {
   const out: Record<string, string> = {};
@@ -223,7 +233,7 @@ export async function sessionMiddleware(req: Request, res: Response, next: NextF
     const id = sha256(token);
     // Session et utilisateur en une seule requête (avant : deux requêtes à chaque page)
     const s = await get<SessionRow & { u: User | null }>(
-      `SELECT s.*, (SELECT to_jsonb(x) FROM (SELECT id, email, name, role, member_id, totp_enabled, totp_secret_enc, totp_last_step, active FROM users WHERE id = s.user_id) x) AS u FROM sessions s WHERE s.id = ?`, id);
+      `SELECT s.*, (SELECT to_jsonb(x) FROM (SELECT id, email, name, role, member_id, totp_enabled, totp_secret_enc, totp_last_step, active, locale FROM users WHERE id = s.user_id) x) AS u FROM sessions s WHERE s.id = ?`, id);
     const now = sqlNow();
     const idleLimit = sqlNow(-config.sessionIdleMinutes * 60_000);
     if (s && s.expires_at > now && s.last_seen_at > idleLimit) {

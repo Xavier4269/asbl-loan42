@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import QRCode from 'qrcode';
 import { all, get, run, setting } from '../db/index.ts';
 import {
-  audit, completeMfa, createSession, destroySession, flash, isStaff, ownMemberId, rateLimited, requireLogin, resetRate, revokeUserSessions, type User,
+  audit, completeMfa, createSession, destroySession, flash, isStaff, ownMemberId, rateLimited, requireLogin, resetRate, revokeUserSessions, safeNext, type User,
 } from '../lib/auth.ts';
 import { fmtDateTime, sqlNow } from '../lib/format.ts';
 import { html, raw } from '../lib/html.ts';
@@ -21,11 +21,6 @@ const r = Router();
 
 const MAX_FAILS = 5;
 const LOCK_MINUTES = 15;
-
-function safeNext(next: unknown): string {
-  const n = typeof next === 'string' ? next : '';
-  return /^\/(?![/\\])[\w\-/?=&%.]*$/.test(n) ? n : '';
-}
 
 function landing(user: Pick<User, 'role'>): string {
   return user.role === 'membre' ? '/espace' : '/';

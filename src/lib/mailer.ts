@@ -1,7 +1,8 @@
 import nodemailer, { type Transporter } from 'nodemailer';
 import { config, smtpEnabled } from '../config.ts';
-import { all, run, setting } from '../db/index.ts';
+import { all, run, scalar, setting } from '../db/index.ts';
 import { sqlNow } from './format.ts';
+import { currentLang, findLang, SOURCE, translateLines, translateText } from './i18n.ts';
 
 let transporter: Transporter | null = null;
 function transport(): Transporter | null {
@@ -25,11 +26,31 @@ export function signature(): string {
   return `\n\n--\n${org}${email ? `\n${email}` : ''}${web ? `\n${web}` : ''}`;
 }
 
-/** Met un e-mail en file d'attente (envoyé par le processus de fond). */
-export async function queueEmail(m: { to: string; subject: string; text: string; kind?: string; memberId?: number | null; mailingId?: number | null }): Promise<void> {
+type Mail = { to: string; subject: string; text: string; kind?: string; memberId?: number | null; mailingId?: number | null; lang?: string };
+
+/**
+ * Langue d'un e-mail : celle demandée, sinon celle du membre destinataire (adhésion en ligne,
+ * sélecteur de langue de son compte), sinon celle de la page d'où part l'envoi.
+ * Les e-mailings, rédigés par l'association, partent tels quels ; les avis à l'association, en français.
+ */
+async function mailLang(m: Mail): Promise<string> {
+  if (m.kind === 'mailing' || m.kind === 'notification') return SOURCE;
+  if (m.lang) return findLang(m.lang)?.code ?? SOURCE;
+  if (m.memberId) {
+    const pref = await scalar<string | null>(
+      'SELECT COALESCE(m.locale, (SELECT u.locale FROM users u WHERE u.member_id = m.id LIMIT 1)) FROM members m WHERE m.id = ?', m.memberId);
+    const lang = findLang(pref);
+    if (lang) return lang.code;
+  }
+  return currentLang().code;
+}
+
+/** Met un e-mail en file d'attente (envoyé par le processus de fond), traduit dans la langue du destinataire. */
+export async function queueEmail(m: Mail): Promise<void> {
+  const code = await mailLang(m);
   await run(
     'INSERT INTO email_outbox (to_email, subject, body_text, kind, member_id, mailing_id) VALUES (?, ?, ?, ?, ?, ?)',
-    m.to.trim().toLowerCase(), oneLine(m.subject), m.text + signature(), m.kind ?? 'system', m.memberId ?? null, m.mailingId ?? null,
+    m.to.trim().toLowerCase(), translateText(oneLine(m.subject), code), translateLines(m.text, code) + signature(), m.kind ?? 'system', m.memberId ?? null, m.mailingId ?? null,
   );
   // Envoi déclenché à la fin de chaque requête POST (app.ts) et par la tâche planifiée.
 }

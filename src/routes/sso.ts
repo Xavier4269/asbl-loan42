@@ -4,6 +4,7 @@ import { get, run } from '../db/index.ts';
 import { audit, createSession, destroySession, flash, rateLimited, rememberPortalSuperAdmin, revokeUserSessions, type Role, type User } from '../lib/auth.ts';
 import { sqlNow } from '../lib/format.ts';
 import { html } from '../lib/html.ts';
+import { currentLang } from '../lib/i18n.ts';
 import { PortalTokenError, portalContact, portalEnabled, savePortalPrefill, verifyPortalToken, type PortalRole } from '../lib/portal-sso.ts';
 import { memberName, type Member } from '../services/members.ts';
 import { authPage } from '../views/layout.ts';
@@ -39,9 +40,9 @@ r.get('/sso', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   // Page vide : aucune fenêtre ne s'affiche, le formulaire est envoyé aussitôt par /static/app.js
   res.send(String(html`<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>…</title><meta name="robots" content="noindex"><link rel="stylesheet" href="/static/app.css?v=7">
-<script src="/static/app.js?v=7" defer></script></head>
+<html lang="${currentLang().code}" dir="${currentLang().dir ?? 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>…</title><meta name="robots" content="noindex"><link rel="stylesheet" href="/static/app.css?v=8">
+<script src="/static/app.js?v=8" defer></script></head>
 <body><form method="post" action="/sso" data-sso hidden>${csrf(req)}<input type="hidden" name="access_token" value=""></form>
 <noscript><p style="padding:24px">Activez JavaScript pour vous connecter via le portail.</p></noscript></body></html>`));
 });
@@ -83,7 +84,7 @@ r.post('/sso', async (req, res) => {
   }
 
   let user = await get<User>(
-    'SELECT id, email, name, role, member_id, totp_enabled, totp_secret_enc, totp_last_step, active FROM users WHERE email = ?', id.email,
+    'SELECT id, email, name, role, member_id, totp_enabled, totp_secret_enc, totp_last_step, active, locale FROM users WHERE email = ?', id.email,
   );
 
   if (user && !user.active) {
@@ -94,7 +95,7 @@ r.post('/sso', async (req, res) => {
   if (!user) {
     const staffRole = STAFF_ROLE[id.role];
     if (staffRole) {
-      const newId = (await run('INSERT INTO users (email, name, role) VALUES (?, ?, ?)', id.email, id.name, staffRole)).id;
+      const newId = (await run('INSERT INTO users (email, name, role, locale) VALUES (?, ?, ?, ?)', id.email, id.name, staffRole, currentLang().code)).id;
       await audit(req, 'sso.user_created', 'user', newId, { role: staffRole, portalRole: id.role });
     } else {
       // Membre : la fiche adhérent doit exister (même e-mail) pour ouvrir l'espace membre
@@ -107,11 +108,11 @@ r.post('/sso', async (req, res) => {
       }
       const linked = await get<{ id: number }>('SELECT id FROM users WHERE member_id = ?', m.id);
       if (linked) return void ssoError(req, res, 'Cette fiche adhérent est déjà liée à un autre compte. Contactez un administrateur.');
-      await run("INSERT INTO users (email, name, role, member_id) VALUES (?, ?, 'membre', ?)", id.email, memberName(m), m.id);
+      await run("INSERT INTO users (email, name, role, member_id, locale) VALUES (?, ?, 'membre', ?, ?)", id.email, memberName(m), m.id, currentLang().code);
       await audit(req, 'sso.member_account_created', 'member', m.id);
     }
     user = await get<User>(
-      'SELECT id, email, name, role, member_id, totp_enabled, totp_secret_enc, totp_last_step, active FROM users WHERE email = ?', id.email,
+      'SELECT id, email, name, role, member_id, totp_enabled, totp_secret_enc, totp_last_step, active, locale FROM users WHERE email = ?', id.email,
     );
     if (!user) return void ssoError(req, res, 'Création du compte impossible. Réessayez.', 500);
   }

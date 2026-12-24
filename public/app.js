@@ -1,6 +1,8 @@
 // Socius — améliorations progressives (l'application fonctionne aussi sans JavaScript).
 (function () {
   'use strict';
+  // Messages traduits par le serveur (attributs data-msg-* de <body>), français par défaut
+  var msg = function (k, fr) { return (document.body && document.body.getAttribute('data-msg-' + k)) || fr; };
 
   // Confirmation avant les actions sensibles
   document.addEventListener('submit', function (e) {
@@ -27,7 +29,7 @@
     if (copy && navigator.clipboard) {
       navigator.clipboard.writeText(copy.getAttribute('data-copy')).then(function () {
         copy.classList.add('copied');
-        copy.setAttribute('title', 'Copié !');
+        copy.setAttribute('title', msg('copied', 'Copié !'));
       });
       return;
     }
@@ -55,7 +57,7 @@
         filled++;
       });
       var status = prefill.parentElement.querySelector('.prefill-status');
-      if (status) status.textContent = filled ? 'Coordonnées reprises : vérifiez-les avant d’envoyer.' : 'Aucune coordonnée à reprendre.';
+      if (status) status.textContent = filled ? msg('prefilled', 'Coordonnées reprises : vérifiez-les avant d’envoyer.') : msg('prefill-none', 'Aucune coordonnée à reprendre.');
       return;
     }
 

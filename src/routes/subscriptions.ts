@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { all, get, run, scalar, settings, tx } from '../db/index.ts';
 import { audit, can, flash, NotFoundError, requirePerm } from '../lib/auth.ts';
 import { addDays, eur, fmtDate, fmtDateTime, moneyInput, num, today } from '../lib/format.ts';
+import { translateText } from '../lib/i18n.ts';
 import { html } from '../lib/html.ts';
 import { Form, qs, toInt } from '../lib/validate.ts';
 import { runReminders } from '../jobs/reminders.ts';
@@ -232,7 +233,7 @@ const s_duration = (t: MemberType) => (settings().subscription_mode === 'calenda
 
 function typeForm(req: Request, res: Response, t: Partial<MemberType>, errors: Record<string, string> = {}): string {
   return appPage(req, res, "Type d'adhérent", html`
-    ${pageHeader(t.id ? `Type : ${t.label}` : "Nouveau type d'adhérent", { crumbs: [["Types d'adhérent", '/types']] })}
+    ${pageHeader(t.id ? translateText(`Type : ${t.label}`) : "Nouveau type d'adhérent", { crumbs: [["Types d'adhérent", '/types']] })}
     <form method="post" class="card card-body stack">${csrf(req)}
       <div class="grid-2">
         ${field('Libellé', input('label', t.label, { required: true, maxlength: 80 }), { required: true, error: errors.label })}

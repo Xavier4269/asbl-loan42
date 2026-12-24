@@ -4,6 +4,7 @@ import { all, get, run, scalar, tx } from '../db/index.ts';
 import { audit, can, flash, NotFoundError, requirePerm } from '../lib/auth.ts';
 import { sendCsv } from '../lib/csv.ts';
 import { eur, fmtLocalDateTime, moneyInput, num, slugify, today } from '../lib/format.ts';
+import { translateText } from '../lib/i18n.ts';
 import { html, nl2br } from '../lib/html.ts';
 import { queueEmail } from '../lib/mailer.ts';
 import { Form, qs } from '../lib/validate.ts';
@@ -59,7 +60,7 @@ function eventForm(req: Request, res: Response, e: Partial<Ev>, errors: Record<s
       </div>
       ${field('Description', textarea('description', e.description, 6, 5000))}
       <div class="grid-3">
-        ${field('Tarif', moneyInputField('price', moneyInput(e.price_cents ?? 0)), { error: errors.price, hint: '0 = gratuit' })}
+        ${field('Tarif', moneyInputField('price', moneyInput(e.price_cents ?? 0)), { error: errors.price, hint: translateText('0 = gratuit') })}
         ${field('Tarif membre (à jour de cotisation)', moneyInputField('member_price', e.member_price_cents === null || e.member_price_cents === undefined ? '' : moneyInput(e.member_price_cents)), { error: errors.member_price, hint: 'Vide = même tarif' })}
         ${field('Capacité (places)', input('capacity', e.capacity ?? '', { type: 'number', min: 1, max: 100000 }), { error: errors.capacity, hint: 'Vide = illimitée' })}
       </div>

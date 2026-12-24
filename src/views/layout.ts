@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
-import { can, isEmbedded, isStaff, readFlash, ROLE_LABELS, type Perm } from '../lib/auth.ts';
-import { html, raw, safeColor, type SafeHtml } from '../lib/html.ts';
+import { can, isEmbedded, isStaff, readFlash, ROLE_LABELS, safeNext, type Perm } from '../lib/auth.ts';
+import { escapeHtml, html, raw, safeColor, type SafeHtml } from '../lib/html.ts';
+import { availableLanguages, currentLang, translateText } from '../lib/i18n.ts';
 import { initials } from '../lib/format.ts';
 import { settings } from '../db/index.ts';
 import { csrf, icon } from './ui.ts';
@@ -66,14 +67,14 @@ export function portalMenu(req: Request): PortalMenu {
   const user = req.user;
   if (!user || req.mfaPending) return [];
   const p = req.originalUrl.split('?')[0].replace(/\/+$/, '');
-  const item = (label: string, href: string, active = isActive(req, href), count = 0) => ({ label, href, active, count });
+  const item = (label: string, href: string, active = isActive(req, href), count = 0) => ({ label: translateText(label), href, active, count });
   const groups: PortalMenu = !isStaff(user) ? [] : NAV.map((g) => ({
-    title: g.title,
+    title: translateText(g.title),
     items: g.items.filter((i) => !i.perm || can(user, i.perm))
       .map((i) => item(i.label, i.href, isActive(req, i.href), i.count ? (req.navCounts?.[i.count] ?? 0) : 0)),
   }));
   groups.push({
-    title: 'Mon espace',
+    title: translateText('Mon espace'),
     items: [
       ...(req.ownMemberId || !isStaff(user) ? [
         item('Mon espace membre', '/espace', p === '/espace'),
@@ -102,10 +103,10 @@ function head(title: string, org: Record<string, string>, req?: Request): SafeHt
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>${title} · ${org.org_name}</title>
-  <link rel="stylesheet" href="/static/app.css?v=7">
+  <title>${translateText(title)} · ${org.org_name}</title>
+  <link rel="stylesheet" href="/static/app.css?v=8">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <script src="/static/app.js?v=7" defer></script>
+  <script src="/static/app.js?v=8" defer></script>
   ${req ? portalMeta(req) : ''}
   ${raw(botidScriptTag())}
 </head>`;
@@ -114,7 +115,7 @@ function head(title: string, org: Record<string, string>, req?: Request): SafeHt
 function flashBox(req: Request, res: Response): SafeHtml {
   const f = readFlash(req, res);
   if (!f) return html``;
-  return html`<div class="flash flash-${f.type}" role="status">${icon(f.type === 'error' ? 'alert' : 'check')}<span>${f.text}</span><button type="button" class="flash-close" data-dismiss aria-label="Fermer">${icon('x')}</button></div>`;
+  return html`<div class="flash flash-${f.type}" role="status">${icon(f.type === 'error' ? 'alert' : 'check')}<span>${raw(escapeHtml(translateText(f.text)))}</span><button type="button" class="flash-close" data-dismiss aria-label="Fermer">${icon('x')}</button></div>`;
 }
 
 function isActive(req: Request, href: string): boolean {
@@ -180,9 +181,9 @@ export function appPage(req: Request, res: Response, title: string, body: unknow
       })}</div>`;
   });
 
-  return '<!doctype html>' + html`<html lang="fr" style="--accent:${safeColor(org.org_color, '#4f46e5')}">
+  return '<!doctype html>' + html`<html ${htmlAttrs(org)}>
 ${head(title, org, req)}
-<body class="app${embedClass(req)}">
+<body class="app${embedClass(req)}" ${MSGS()}>
   <aside class="sidebar" id="sidebar">
     <a class="brand" href="/">
       <span class="brand-logo">${initials(org.org_name) || 'A'}</span>
@@ -207,7 +208,8 @@ ${head(title, org, req)}
       <div class="topbar-actions">
         ${can(user, 'members:write') ? html`<a class="btn btn-primary btn-sm" href="/adherents/nouveau">${icon('plus')}Nouvel adhérent</a>` : ''}
         <a class="btn btn-secondary btn-sm" href="/adhesion" target="_blank" rel="noopener">${icon('globe')}<span>Formulaire public d'adhésion</span></a>
-        ${config.portal.url ? html`<a class="btn btn-secondary btn-sm" href="${config.portal.url}" title="Retour au portail">${icon('arrow')}Portail</a>` : ''}
+        ${langSelect(req)}
+        ${config.portal.url ? html`<a class="btn btn-secondary btn-sm portal-back" href="${config.portal.url}" title="Retour au portail">${icon('arrow')}Portail</a>` : ''}
       </div>
     </header>
     <main class="content">
@@ -222,9 +224,9 @@ ${head(title, org, req)}
 /** Pages publiques (formulaire d'adhésion, annuaire, événements, paiement). */
 export function publicPage(req: Request, res: Response, title: string, body: unknown, opts: { wide?: boolean } = {}): string {
   const org = settings();
-  return '<!doctype html>' + html`<html lang="fr" style="--accent:${safeColor(org.org_color, '#4f46e5')}">
+  return '<!doctype html>' + html`<html ${htmlAttrs(org)}>
 ${head(title, org, req)}
-<body class="public">
+<body class="public" ${MSGS()}>
   <header class="public-head">
     <a class="brand" href="/adhesion"><span class="brand-logo">${initials(org.org_name) || 'A'}</span><span class="brand-text"><strong>${org.org_name}</strong><small>${org.org_legal_form}</small></span></a>
     <nav class="public-nav">
@@ -233,6 +235,7 @@ ${head(title, org, req)}
       <a href="/soutenir">Faire un don</a>
       ${org.public_directory_enabled === '1' ? html`<a href="/annuaire">Annuaire</a>` : ''}
       <a class="btn btn-secondary btn-sm" href="/espace">${icon('user')}Espace membre</a>
+      ${langSelect(req)}
     </nav>
   </header>
   <main class="public-main ${opts.wide ? 'wide' : ''}">
@@ -250,9 +253,10 @@ ${head(title, org, req)}
 /** Pages d'authentification (carte centrée). */
 export function authPage(req: Request, res: Response, title: string, body: unknown): string {
   const org = settings();
-  return '<!doctype html>' + html`<html lang="fr" style="--accent:${safeColor(org.org_color, '#4f46e5')}">
+  return '<!doctype html>' + html`<html ${htmlAttrs(org)}>
 ${head(title, org, req)}
-<body class="auth">
+<body class="auth" ${MSGS()}>
+  <div class="auth-tools">${langSelect(req)}</div>
   <main class="auth-box">
     <div class="auth-brand"><span class="brand-logo lg">${initials(org.org_name) || 'A'}</span><strong>${org.org_name}</strong></div>
     ${flashBox(req, res)}
@@ -266,7 +270,7 @@ ${head(title, org, req)}
 /** Documents imprimables (carte de membre, reçus, registre, étiquettes). */
 export function printPage(title: string, body: unknown, opts: { landscape?: boolean } = {}): string {
   const org = settings();
-  return '<!doctype html>' + html`<html lang="fr" style="--accent:${safeColor(org.org_color, '#4f46e5')}">
+  return '<!doctype html>' + html`<html ${htmlAttrs(org)}>
 ${head(title, org)}
 <body class="print ${opts.landscape ? 'landscape' : ''}">
   <div class="print-bar no-print">
@@ -276,6 +280,34 @@ ${head(title, org)}
   ${body}
 </body>
 </html>`.value;
+}
+
+// ---------------------------------------------------------------------------
+// Langue : attributs de la page, sélecteur, messages du script
+// ---------------------------------------------------------------------------
+/** Attributs de <html> : langue, sens d'écriture (arabe : de droite à gauche), couleur de l'association. */
+export const htmlAttrs = (org: Record<string, string>): SafeHtml => {
+  const l = currentLang();
+  return html`lang="${l.code}" dir="${l.dir ?? 'ltr'}" style="--accent:${safeColor(org.org_color, '#4f46e5')}"`;
+};
+
+/** Messages affichés par /static/app.js (traduits comme le reste de la page). */
+export const MSGS = (): SafeHtml =>
+  html`data-msg-copied="Copié !" data-msg-prefilled="Coordonnées reprises : vérifiez-les avant d’envoyer." data-msg-prefill-none="Aucune coordonnée à reprendre."`;
+
+/**
+ * Sélecteur de langue (même bouton que les autres applications du portail : globe et nom de la
+ * langue, liste déroulante). Les noms des langues sont écrits dans chaque langue, jamais traduits.
+ */
+export function langSelect(req: Request): SafeHtml {
+  const langs = availableLanguages();
+  if (langs.length < 2) return html``;
+  const cur = currentLang().code;
+  const next = safeNext(req.originalUrl) || '/';
+  return html`<form method="post" action="/langue" class="lang-form">${csrf(req)}<input type="hidden" name="next" value="${next}">
+    <label class="lang-select" title="Langue">${icon('globe')}<select name="lang" data-autosubmit aria-label="Langue">
+      ${raw(langs.map((l) => `<option value="${escapeHtml(l.code)}" lang="${escapeHtml(l.code)}"${l.code === cur ? ' selected' : ''}>${escapeHtml(l.name)}</option>`).join(''))}
+    </select></label><noscript><button class="btn btn-secondary btn-sm" type="submit">OK</button></noscript></form>`;
 }
 
 export const orgSettings = settings;

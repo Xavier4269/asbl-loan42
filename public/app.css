@@ -46,7 +46,7 @@ code { font-family: var(--mono); font-size: 12.5px; background: var(--gray-bg); 
 .icon { width: 16px; height: 16px; flex: none; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .inline { display: inline; }
-.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.hp { position: absolute; inset-inline-start: -10000px; width: 1px; height: 1px; overflow: hidden; } /* côté début de ligne : pas de défilement horizontal en arabe */
 [hidden] { display: none !important; }
 
 /* ------------------------------------------------------------ App shell */
@@ -474,7 +474,35 @@ details.space-menu[open] > summary.me { background: #f0f2f5; }
 /* Le portail affiche le menu et la déconnexion : ceux de l'application sont masqués */
 body.app.embed { display: block; }
 body.embed > .sidebar, body.embed > .public-head,
-body.embed .topbar [data-toggle-sidebar], body.embed .topbar [title="Retour au portail"] { display: none; }
+body.embed .topbar [data-toggle-sidebar], body.embed .topbar .portal-back { display: none; }
 
 /* Le mot « UN », toujours en gras (voir app.js) */
 b.un.un.un { display: inline; margin: 0; font: inherit; font-weight: 800; letter-spacing: inherit; color: inherit; }
+
+/* ------------------------------------------------------------ Langues */
+/* Sélecteur de langue : même bouton que les autres applications du portail (globe et nom de la langue) */
+.lang-form { display: inline-flex; margin: 0; }
+.lang-select { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 9px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; color: var(--muted); cursor: pointer; }
+.lang-select:hover { border-color: var(--accent-line); }
+.lang-select:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lang-select .icon { flex: none; width: 16px; height: 16px; }
+.lang-select select { width: auto; min-height: 0; max-width: 170px; height: 30px; padding: 0 2px; border: 0; background: transparent; box-shadow: none; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.lang-select select:focus { outline: none; border: 0 !important; box-shadow: none; }
+.auth-tools { position: fixed; top: 16px; left: 16px; right: 16px; display: flex; justify-content: flex-end; gap: 8px; align-items: center; pointer-events: none; }
+.auth-tools > * { pointer-events: auto; }
+@media (max-width: 900px) {
+  .lang-select select { max-width: 110px; }
+  .auth-tools { position: static; margin-bottom: 12px; width: 100%; max-width: 400px; }
+}
+/* Écriture de droite à gauche (arabe…) */
+[dir=rtl] .sidebar { border-right: 0; border-left: 1px solid var(--line); }
+[dir=rtl] .right, [dir=rtl] .table th.right, [dir=rtl] .table td.right, [dir=rtl] .doc-table .right { text-align: left; }
+[dir=rtl] .topbar-actions { margin-left: 0; margin-right: auto; }
+[dir=rtl] .nav-count, [dir=rtl] .space-waiting { margin-left: 0; margin-right: auto; }
+[dir=rtl] .space-banner > form, [dir=rtl] .space-banner > a.space-back { margin: 0 auto 0 0; }
+[dir=rtl] .public-nav form { margin-left: 0; margin-right: 6px; }
+[dir=rtl] code, [dir=rtl] .mono, [dir=rtl] input[type=email], [dir=rtl] input[type=url], [dir=rtl] input[type=tel] { direction: ltr; }
+@media (max-width: 900px) {
+  [dir=rtl] .sidebar { left: auto; right: 0; transform: translateX(100%); }
+  [dir=rtl] .sidebar.open { transform: none; }
+}

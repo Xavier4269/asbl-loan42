@@ -5,7 +5,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.js": {
-      "includeFiles": "{public,supabase}/**",
+      "includeFiles": "{public,supabase,i18n}/**",
       "maxDuration": 60
     }
   },
