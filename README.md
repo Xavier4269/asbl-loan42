@@ -1,4 +1,4 @@
-# Socius — gestion d'association (ASBL)
+# Gestion d'association (ASBL)
 
 Application web sécurisée de gestion d'association, de l'ergonomie des outils SaaS modernes. Pensée pour les ASBL belges (communication structurée, registre des membres du CSA, attestations fiscales 281.71), elle convient aussi aux autres associations.
 
