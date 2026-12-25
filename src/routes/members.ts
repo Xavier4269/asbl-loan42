@@ -9,6 +9,7 @@ import { audit, can, csrfAfterUpload, flash, NotFoundError, requirePerm } from '
 import { formatIban } from '../lib/belgium.ts';
 import { parseCsv, sendCsv } from '../lib/csv.ts';
 import { addDays, age, COUNTRIES, eur, fmtDate, fmtDateTime, initials, isDate, num, sqlNow, today } from '../lib/format.ts';
+import { t as tr, translateText } from '../lib/i18n.ts';
 import { html, nl2br, raw, safeColor, type SafeHtml } from '../lib/html.ts';
 import { queueEmail } from '../lib/mailer.ts';
 import { decrypt, mask } from '../lib/security.ts';
@@ -102,7 +103,7 @@ r.get('/', requirePerm('members:read'), async (req, res) => {
 
   res.send(appPage(req, res, 'Adhérents', html`
     ${pageHeader('Adhérents', {
-      subtitle: `${num(total)} fiche${total > 1 ? 's' : ''}`,
+      subtitle: total > 1 ? `${num(total)} fiches` : `${num(total)} fiche`,
       actions: html`
         ${btn('Exporter', `/adherents/export.csv?${qsStr}`, { icon: 'download', tone: 'ghost' })}
         ${btn('Étiquettes', `/adherents/etiquettes?${qsStr}`, { icon: 'printer', tone: 'ghost' })}
@@ -234,7 +235,7 @@ const parseDateCell = (v: string): string | null => {
 async function importPage(req: Request, res: Response, report?: SafeHtml): Promise<string> {
   const types = await activeTypes();
   return appPage(req, res, 'Importer des adhérents', html`
-    ${pageHeader('Importer des adhérents', { crumbs: [['Adhérents', '/adherents']], subtitle: 'Fichier CSV (séparateur ; ou ,) exporté depuis Excel, un ancien logiciel ou Dolibarr.' })}
+    ${pageHeader('Importer des adhérents', { crumbs: [['Adhérents', '/adherents']], subtitle: translateText('Fichier CSV (séparateur ; ou ,) exporté depuis Excel, un ancien logiciel ou Dolibarr.') })}
     ${report ?? ''}
     <div class="grid-2">
       ${card('Fichier', html`<form method="post" action="/adherents/import" enctype="multipart/form-data" class="stack">
@@ -325,7 +326,7 @@ r.post('/import', requirePerm('members:write'), upload.single('file'), csrfAfter
 
   if (!dry) await audit(req, 'member.import', 'member', null, { created, skipped, errors: errors.length });
   const report = card(dry ? 'Résultat de la simulation' : 'Import terminé', html`
-    <p><strong>${num(created)}</strong> fiche(s) ${dry ? 'seraient créées' : 'créées'} · <strong>${num(skipped)}</strong> doublon(s) ignoré(s) · <strong>${num(errors.length)}</strong> erreur(s).</p>
+    <p>${dry ? html`<strong>${num(created)}</strong> fiche(s) seraient créées` : html`<strong>${num(created)}</strong> fiche(s) créées`} · <strong>${num(skipped)}</strong> doublon(s) ignoré(s) · <strong>${num(errors.length)}</strong> erreur(s).</p>
     <p class="muted small">Colonnes détectées : ${Object.keys(col).join(', ') || 'aucune'}</p>
     ${errors.length ? html`<ul class="errors">${errors.slice(0, 50).map((e) => html`<li>${e}</li>`)}</ul>` : ''}
     ${dry ? html`<p class="muted">Décochez « Simulation » pour importer réellement.</p>` : html`<a class="btn btn-secondary" href="/adherents?sort=recent">Voir les fiches</a>`}`);
@@ -449,10 +450,10 @@ r.get('/:id', requirePerm('members:read'), async (req, res) => {
           ${kv('E-mail', m.email ? html`<a href="mailto:${m.email}">${m.email}</a>` : null)}
           ${kv('Téléphone', [m.phone, m.mobile].filter(Boolean).join(' · '))}
           ${kv('Adresse', m.address ? html`${m.address}<br>${m.postal_code} ${m.city}${m.region ? ` · ${m.region}` : ''} ${m.country !== 'BE' ? `(${COUNTRIES[m.country] ?? m.country})` : ''}` : null)}
-          ${kv('Naissance', m.birth_date ? `${fmtDate(m.birth_date)} (${age(m.birth_date)} ans)` : null)}
+          ${kv('Naissance', m.birth_date ? tr('{0} ({1} ans)', fmtDate(m.birth_date), age(m.birth_date)) : null)}
           ${kv('N° national', nid ? (reveal ? html`<code>${nid}</code>` : html`<code>${mask(nid, 2)}</code> ${can(req.user, 'members:sensitive') ? html`<a class="small" href="?reveler=1">${icon('eye')} afficher</a>` : ''}`) : null)}
           ${kv('IBAN', iban ? (reveal ? html`<code>${formatIban(iban)}</code>` : html`<code>${mask(formatIban(iban))}</code>`) : null)}
-          ${kv('Adhésion', `${fmtDate(m.joined_at)}${m.validated_at ? ` · validée le ${fmtDateTime(m.validated_at)}` : ''}`)}
+          ${kv('Adhésion', `${fmtDate(m.joined_at)}${m.validated_at ? ` ${tr('· validée le {0}', fmtDateTime(m.validated_at))}` : ''}`)}
           ${m.resigned_at ? kv('Sortie', fmtDate(m.resigned_at)) : ''}
           ${kv('Catégories', tags.length ? html`${tags.map((tg) => colorDot(tg.color, tg.label))}` : null)}
           ${kv('Consentements', html`${m.newsletter_consent ? badge('Newsletter', 'blue') : badge('Pas de newsletter', 'gray')} ${m.public_profile ? badge('Annuaire public', 'blue') : ''} ${m.gdpr_consent_at ? html`<span class="muted small">RGPD accepté le ${fmtDateTime(m.gdpr_consent_at)}</span>` : ''}`)}
@@ -482,7 +483,7 @@ r.get('/:id', requirePerm('members:read'), async (req, res) => {
           ${w && m.email ? (user ? html`<span class="muted small">${icon('user')} Espace membre ${user.password_hash ? `actif${user.last_login_at ? ` · dernière connexion ${fmtDateTime(user.last_login_at)}` : ''}` : 'invité (en attente)'}</span>${!user.password_hash ? postBtn(req, `/adherents/${m.id}/inviter`, 'Renvoyer l’invitation', { tone: 'ghost', icon: 'mail' }) : ''}` : postBtn(req, `/adherents/${m.id}/inviter`, 'Inviter à l’espace membre', { icon: 'mail' })) : ''}
         </div>`)}
 
-        ${requests.length ? card('Paiements attendus', html`<ul class="list">${requests.map((p) => html`<li><div><strong>${eur(p.amount_cents)}</strong><span class="muted small">${p.description}</span><code class="small">${p.structured_ref}</code> <a class="small" href="${paymentLink(p.token)}" target="_blank">lien</a></div></li>`)}</ul>`) : ''}
+        ${requests.length ? card('Paiements attendus', html`<ul class="list">${requests.map((p) => html`<li><div><strong>${eur(p.amount_cents)}</strong><span class="muted small">${translateText(p.description)}</span><code class="small">${p.structured_ref}</code> <a class="small" href="${paymentLink(p.token)}" target="_blank">lien</a></div></li>`)}</ul>`) : ''}
 
         ${card('E-mails envoyés', emails.length ? html`<ul class="list compact">${emails.map((e) => html`<li><span>${e.subject}</span><span class="muted small">${fmtDateTime(e.created_at)} · ${e.status === 'sent' ? 'envoyé' : e.status === 'logged' ? 'journalisé' : e.status}</span></li>`)}</ul>` : html`<p class="muted">Aucun e-mail.</p>`)}
 
@@ -490,7 +491,7 @@ r.get('/:id', requirePerm('members:read'), async (req, res) => {
 
         ${can(req.user, 'members:sensitive') ? card('Données personnelles (RGPD)', html`<div class="action-list">
           ${btn('Exporter les données (JSON)', `/adherents/${m.id}/rgpd.json`, { icon: 'download', tone: 'ghost' })}
-          ${!m.anonymized_at ? postBtn(req, `/adherents/${m.id}/anonymiser`, 'Anonymiser la fiche', { tone: 'danger', icon: 'shield', confirm: 'Anonymiser définitivement ? Les données personnelles et documents seront effacés ; les écritures comptables sont conservées (obligation légale). Action irréversible.' }) : ''}
+          ${!m.anonymized_at ? postBtn(req, `/adherents/${m.id}/anonymiser`, 'Anonymiser la fiche', { tone: 'danger', icon: 'shield', confirm: translateText('Anonymiser définitivement ? Les données personnelles et documents seront effacés ; les écritures comptables sont conservées (obligation légale). Action irréversible.') }) : ''}
           ${m.status === 'draft' && !subs.length && !payments.length && req.user!.role === 'admin' ? postBtn(req, `/adherents/${m.id}/supprimer`, 'Supprimer la demande', { tone: 'ghost', icon: 'trash', confirm: 'Supprimer définitivement cette demande d’adhésion (ex. spam) ?' }) : ''}
         </div>`) : ''}
       </div>

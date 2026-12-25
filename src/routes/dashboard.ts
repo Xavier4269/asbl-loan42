@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { all, cached, get, scalar, inSequence } from '../db/index.ts';
 import { can } from '../lib/auth.ts';
-import { addDays, eur, fmtDate, fmtDateTime, fmtLocalDateTime, monthLabel, num, today } from '../lib/format.ts';
+import { addDays, eur, fmtDate, fmtDateTime, fmtLocalDateTime, monthLabel, num, pct, today } from '../lib/format.ts';
+import { t } from '../lib/i18n.ts';
 import { html } from '../lib/html.ts';
 import { memberName, type Member } from '../services/members.ts';
 import { appPage } from '../views/layout.ts';
@@ -10,8 +11,8 @@ import { badge, barChart, btn, card, empty, pageHeader, stat } from '../views/ui
 const r = Router();
 
 r.get('/', async (req, res) => {
-  const t = today();
-  const year = t.slice(0, 4);
+  const day = today();
+  const year = day.slice(0, 4);
   const showFinance = can(req.user, 'finance:read');
 
   // Encaissements des 12 derniers mois
@@ -27,14 +28,14 @@ r.get('/', async (req, res) => {
   // (recalculées aussitôt après un enregistrement). Bornes de dates en clair pour profiter des index.
   const yearStart = `${year}-01-01`;
   const nextYearStart = `${Number(year) + 1}-01-01`;
-  const [counts, money, openRequests, drafts, expiring, events, incomeRows, signupRows] = await cached(`dashboard:${t}`, 15_000, () => inSequence(
+  const [counts, money, openRequests, drafts, expiring, events, incomeRows, signupRows] = await cached(`dashboard:${day}`, 15_000, () => inSequence(
     () => get<{ active: number; pending: number; up_to_date: number; new_this_year: number; deletion_requests: number }>(
       `SELECT COUNT(*) FILTER (WHERE m.status = 'active') AS active,
               COUNT(*) FILTER (WHERE m.status = 'draft') AS pending,
               COUNT(*) FILTER (WHERE m.status = 'active' AND mt.id IS NOT NULL AND (mt.subscription_required = 0 OR m.subscription_end >= ?)) AS up_to_date,
               COUNT(*) FILTER (WHERE m.joined_at >= ? AND m.joined_at < ? AND m.status <> 'draft') AS new_this_year,
               COUNT(*) FILTER (WHERE m.deletion_requested_at IS NOT NULL AND m.anonymized_at IS NULL) AS deletion_requests
-       FROM members m LEFT JOIN member_types mt ON mt.id = m.type_id`, t, yearStart, nextYearStart),
+       FROM members m LEFT JOIN member_types mt ON mt.id = m.type_id`, day, yearStart, nextYearStart),
     () => get<{ subs: number; dons: number; balance: number }>(
       `SELECT COALESCE(SUM(amount_cents) FILTER (WHERE category = 'subscription' AND date >= ? AND date < ?),0) AS subs,
               COALESCE(SUM(amount_cents) FILTER (WHERE category = 'donation' AND date >= ? AND date < ?),0) AS dons,
@@ -46,10 +47,10 @@ r.get('/', async (req, res) => {
     () => all<Member & { type_label: string }>(
       `SELECT m.*, t.label AS type_label FROM members m JOIN member_types t ON t.id = m.type_id
        WHERE m.status = 'active' AND t.subscription_required = 1 AND m.subscription_end BETWEEN ? AND ? ORDER BY m.subscription_end LIMIT 8`,
-      addDays(t, -60), addDays(t, 30)),
+      addDays(day, -60), addDays(day, 30)),
     () => all<{ id: number; title: string; starts_at: string; capacity: number | null; seats: number }>(
       `SELECT e.id, e.title, e.starts_at, e.capacity, COALESCE((SELECT SUM(seats) FROM event_registrations r WHERE r.event_id = e.id AND r.status <> 'cancelled'),0) AS seats
-       FROM events e WHERE e.status IN ('published','draft') AND e.starts_at >= ? ORDER BY e.starts_at LIMIT 5`, t),
+       FROM events e WHERE e.status IN ('published','draft') AND e.starts_at >= ? ORDER BY e.starts_at LIMIT 5`, day),
     () => all<{ ym: string; total: number }>(
       "SELECT substr(date,1,7) AS ym, SUM(amount_cents) AS total FROM payments WHERE amount_cents > 0 AND date >= ? GROUP BY ym", `${months[0]}-01`),
     () => all<{ ym: string; n: number }>(
@@ -68,14 +69,14 @@ r.get('/', async (req, res) => {
   const rate = active ? Math.round((upToDate / active) * 100) : 0;
 
   res.send(appPage(req, res, 'Tableau de bord', html`
-    ${pageHeader('Tableau de bord', { subtitle: `Situation au ${fmtDate(t)}`, actions: html`${btn('Enregistrer une cotisation', '/cotisations/nouvelle', { icon: 'plus' })}${btn('Exporter les adhérents', '/adherents/export.csv', { icon: 'download', tone: 'ghost' })}` })}
+    ${pageHeader('Tableau de bord', { subtitle: `Situation au ${fmtDate(day)}`, actions: html`${btn('Enregistrer une cotisation', '/cotisations/nouvelle', { icon: 'plus' })}${btn('Exporter les adhérents', '/adherents/export.csv', { icon: 'download', tone: 'ghost' })}` })}
     ${deletionRequests ? html`<div class="flash flash-info"><span>${deletionRequests} demande(s) de suppression de données RGPD à traiter. <a href="/adherents?rgpd=1">Voir</a></span></div>` : ''}
     <div class="stats">
-      ${stat('Membres actifs', num(active), { href: '/adherents?status=active', hint: `${num(newThisYear)} nouveaux en ${year}` })}
-      ${stat('À jour de cotisation', `${rate} %`, { href: '/adherents?sub=late', hint: `${num(active - upToDate)} en retard ou sans cotisation`, tone: rate >= 80 ? 'green' : rate >= 50 ? 'amber' : 'red' })}
+      ${stat('Membres actifs', num(active), { href: '/adherents?status=active', hint: t('{0} nouveaux en {1}', num(newThisYear), year) })}
+      ${stat('À jour de cotisation', pct(rate), { href: '/adherents?sub=late', hint: t('{0} en retard ou sans cotisation', num(active - upToDate)), tone: rate >= 80 ? 'green' : rate >= 50 ? 'amber' : 'red' })}
       ${stat('Demandes à valider', num(pending), { href: '/adherents?status=draft', tone: pending ? 'amber' : undefined })}
-      ${showFinance ? stat(`Cotisations ${year}`, eur(subsYear), { href: '/cotisations', hint: `Dons : ${eur(donYear)}` }) : ''}
-      ${showFinance ? stat('Trésorerie', eur(balance), { href: '/tresorerie', hint: `${eur(openRequests)} en attente de paiement` }) : ''}
+      ${showFinance ? stat(`Cotisations ${year}`, eur(subsYear), { href: '/cotisations', hint: t('Dons : {0}', eur(donYear)) }) : ''}
+      ${showFinance ? stat('Trésorerie', eur(balance), { href: '/tresorerie', hint: t('{0} en attente de paiement', eur(openRequests)) }) : ''}
     </div>
 
     <div class="grid-2">
@@ -91,7 +92,7 @@ r.get('/', async (req, res) => {
       ${card('Cotisations à renouveler', expiring.length
         ? html`<table class="table"><tbody>${expiring.map((m) => html`<tr>
             <td><a href="/adherents/${m.id}">${memberName(m)}</a><div class="muted small">${m.type_label}</div></td>
-            <td class="right">${m.subscription_end! < t ? badge(`Expirée le ${fmtDate(m.subscription_end)}`, 'red') : badge(`Le ${fmtDate(m.subscription_end)}`, 'amber')}</td></tr>`)}</tbody></table>`
+            <td class="right">${m.subscription_end! < day ? badge(t('Expirée le {0}', fmtDate(m.subscription_end)), 'red') : badge(t('Le {0}', fmtDate(m.subscription_end)), 'amber')}</td></tr>`)}</tbody></table>`
         : empty('Aucune échéance proche', 'Les cotisations arrivant à échéance dans 30 jours apparaîtront ici.'), { flush: true, actions: btn('Relances', '/cotisations/relances', { tone: 'ghost' }) })}
       ${card('Prochains événements', events.length
         ? html`<table class="table"><tbody>${events.map((e) => html`<tr><td><a href="/evenements/${e.id}">${e.title}</a><div class="muted small">${fmtLocalDateTime(e.starts_at)}</div></td>

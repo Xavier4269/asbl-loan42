@@ -5,6 +5,7 @@ import { audit, can, csrfAfterUpload, flash, NotFoundError, requirePerm } from '
 import { formatIban, isValidIban, normalizeIban } from '../lib/belgium.ts';
 import { parseCsv, sendCsv } from '../lib/csv.ts';
 import { eur, fmtDate, fmtDateTime, isDate, moneyInput, num, parseMoney, today } from '../lib/format.ts';
+import { translateText } from '../lib/i18n.ts';
 import { html, type SafeHtml } from '../lib/html.ts';
 import { Form, qs, toInt } from '../lib/validate.ts';
 import { cancelRequest, fulfillRequest, paymentLink, type PaymentRequest } from '../services/payments.ts';
@@ -31,7 +32,7 @@ r.get('/paiements', requirePerm('finance:read'), async (req, res) => {
     <div class="tabs">${[['open', 'En attente'], ['paid', 'Payés'], ['cancelled', 'Annulés']].map(([k, l]) => html`<a href="?statut=${k}" class="${status === k ? 'active' : ''}">${l}</a>`)}</div>
     ${card('', rows.length ? html`<table class="table"><thead><tr><th>Objet</th><th>Communication</th><th>Créée</th><th class="right">Montant</th><th></th></tr></thead><tbody>
       ${rows.map((p) => html`<tr>
-        <td><span class="badge badge-gray">${PURPOSES[p.purpose]}</span> ${p.description}${p.member_id ? html` · <a href="/adherents/${p.member_id}">fiche</a>` : ''}<div class="muted small">${p.email ?? ''}</div></td>
+        <td><span class="badge badge-gray">${PURPOSES[p.purpose]}</span> ${translateText(p.description)}${p.member_id ? html` · <a href="/adherents/${p.member_id}">fiche</a>` : ''}<div class="muted small">${p.email ?? ''}</div></td>
         <td><code>${p.structured_ref}</code></td>
         <td class="nowrap">${fmtDateTime(p.created_at)}${p.status === 'open' && p.expires_at < new Date().toISOString().replace('T', ' ') ? html`<br>${badge('expirée', 'gray')}` : ''}${p.paid_at ? html`<br><span class="muted small">payé ${fmtDateTime(p.paid_at)}</span>` : ''}</td>
         <td class="right">${eur(p.amount_cents)}</td>

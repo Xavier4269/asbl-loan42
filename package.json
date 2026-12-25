@@ -16,6 +16,9 @@
     "build": "tsc -p tsconfig.build.json",
     "vercel-build": "npm run migrate && npm run build",
     "db:local": "node scripts/local-db.ts",
+    "i18n:extraire": "node scripts/i18n-extraire.ts",
+    "i18n:fichiers": "node scripts/i18n-fichiers.ts",
+    "i18n:traduire": "node scripts/i18n-traduire.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/",
     "postinstall": "node scripts/botid-client.ts"
@@ -30,6 +33,7 @@
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@electric-sql/pglite": "^0.6.1",
     "@electric-sql/pglite-socket": "^0.3.1",
     "@types/express": "^5.0.6",

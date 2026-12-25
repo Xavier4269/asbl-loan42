@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import { html, raw, safeColor, type SafeHtml } from '../lib/html.ts';
-import { eur, num } from '../lib/format.ts';
+import { eur, num, pct } from '../lib/format.ts';
+import { t, translateText } from '../lib/i18n.ts';
 
 // ---------------------------------------------------------------------------
 // Icônes (traits 24x24)
@@ -167,7 +168,7 @@ export const moneyInputField = (name: string, value: string, required = false): 
 // ---------------------------------------------------------------------------
 export function pagination(req: Request, page: number, total: number, perPage: number): SafeHtml {
   const pages = Math.max(1, Math.ceil(total / perPage));
-  if (pages <= 1) return html`<div class="pager"><span class="muted">${num(total)} résultat${total > 1 ? 's' : ''}</span></div>`;
+  if (pages <= 1) return html`<div class="pager"><span class="muted">${total > 1 ? html`${num(total)} résultats` : html`${num(total)} résultat`}</span></div>`;
   const link = (p: number) => {
     const u = new URLSearchParams(req.query as Record<string, string>);
     u.set('page', String(p));
@@ -187,6 +188,9 @@ export const pageParam = (req: Request): number => Math.max(1, Math.min(10_000, 
 // ---------------------------------------------------------------------------
 // Graphiques SVG (rendus côté serveur, sans JavaScript)
 // ---------------------------------------------------------------------------
+/** Libellé d'un graphique : traduit s'il vient de l'interface (statut, catégorie), jamais une donnée saisie. */
+const label = (v: string): string => translateText(v, undefined, 0.5);
+
 export const CHART_COLORS = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#14b8a6', '#f97316', '#64748b'];
 
 export function barChart(data: { label: string; value: number }[], opts: { money?: boolean; height?: number; color?: string } = {}): SafeHtml {
@@ -200,9 +204,9 @@ export function barChart(data: { label: string; value: number }[], opts: { money
     const bh = ((h - padB - padT) * d.value) / max;
     const x = padL + i * bw + bw * 0.18;
     const y = h - padB - bh;
-    return `<g><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${Math.max(bh, d.value ? 1 : 0).toFixed(1)}" rx="3" fill="${opts.color ?? '#4f46e5'}"><title>${escapeSvg(d.label)} : ${escapeSvg(fmt(d.value))}</title></rect>
+    return `<g><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${Math.max(bh, d.value ? 1 : 0).toFixed(1)}" rx="3" fill="${opts.color ?? '#4f46e5'}"><title>${escapeSvg(label(d.label))} : ${escapeSvg(fmt(d.value))}</title></rect>
       ${d.value ? `<text x="${(x + bw * 0.32).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" class="chart-val">${escapeSvg(fmt(d.value))}</text>` : ''}
-      <text x="${(x + bw * 0.32).toFixed(1)}" y="${h - 8}" text-anchor="middle" class="chart-lbl">${escapeSvg(d.label)}</text></g>`;
+      <text x="${(x + bw * 0.32).toFixed(1)}" y="${h - 8}" text-anchor="middle" class="chart-lbl">${escapeSvg(label(d.label))}</text></g>`;
   });
   return raw(`<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" preserveAspectRatio="xMidYMid meet"><line x1="0" x2="${w}" y1="${h - padB}" y2="${h - padB}" class="chart-axis"/>${bars.join('')}</svg>`);
 }
@@ -223,11 +227,11 @@ export function stackedBars(labels: string[], series: { name: string; color: str
       if (!v) continue;
       const bh = ((h - padB - padT) * v) / max;
       y -= bh;
-      out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.6).toFixed(1)}" height="${bh.toFixed(1)}" fill="${safeColor(se.color)}"><title>${escapeSvg(lbl)} — ${escapeSvg(se.name)} : ${escapeSvg(fmt(v))}</title></rect>`;
+      out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.6).toFixed(1)}" height="${bh.toFixed(1)}" fill="${safeColor(se.color)}"><title>${escapeSvg(label(lbl))} — ${escapeSvg(label(se.name))} : ${escapeSvg(fmt(v))}</title></rect>`;
     }
-    if ((labels.length - 1 - i) % every === 0) out += `<text x="${(x + bw * 0.3).toFixed(1)}" y="${h - 8}" text-anchor="middle" class="chart-lbl">${escapeSvg(lbl)}</text>`;
+    if ((labels.length - 1 - i) % every === 0) out += `<text x="${(x + bw * 0.3).toFixed(1)}" y="${h - 8}" text-anchor="middle" class="chart-lbl">${escapeSvg(label(lbl))}</text>`;
   });
-  const legend = series.map((s) => `<span class="legend-item"><i class="dot" style="background:${safeColor(s.color)}"></i>${escapeSvg(s.name)}</span>`).join('');
+  const legend = series.map((s) => `<span class="legend-item"><i class="dot" style="background:${safeColor(s.color)}"></i>${escapeSvg(label(s.name))}</span>`).join('');
   return raw(`<svg class="chart" viewBox="0 0 ${w} ${h}" role="img"><line x1="0" x2="${w}" y1="${h - padB}" y2="${h - padB}" class="chart-axis"/>${out}</svg><div class="legend">${legend}</div>`);
 }
 
@@ -238,14 +242,14 @@ export function donut(data: { label: string; value: number; color?: string }[], 
   const segs = data.map((d, i) => {
     const len = total ? (d.value / total) * c : 0;
     const color = safeColor(d.color, CHART_COLORS[i % CHART_COLORS.length]);
-    const s = `<circle r="${r}" cx="80" cy="80" fill="none" stroke="${color}" stroke-width="22" stroke-dasharray="${len.toFixed(2)} ${(c - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 80 80)"><title>${escapeSvg(d.label)} : ${d.value}</title></circle>`;
+    const s = `<circle r="${r}" cx="80" cy="80" fill="none" stroke="${color}" stroke-width="22" stroke-dasharray="${len.toFixed(2)} ${(c - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 80 80)"><title>${escapeSvg(label(d.label))} : ${d.value}</title></circle>`;
     offset += len;
     return s;
   });
   const legend = data
-    .map((d, i) => `<li><i class="dot" style="background:${safeColor(d.color, CHART_COLORS[i % CHART_COLORS.length])}"></i><span>${escapeSvg(d.label)}</span><b>${escapeSvg(opts.money ? eur(d.value) : num(d.value))}</b><small>${total ? Math.round((d.value / total) * 100) : 0} %</small></li>`)
+    .map((d, i) => `<li><i class="dot" style="background:${safeColor(d.color, CHART_COLORS[i % CHART_COLORS.length])}"></i><span>${escapeSvg(label(d.label))}</span><b>${escapeSvg(opts.money ? eur(d.value) : num(d.value))}</b><small>${pct(total ? (d.value / total) * 100 : 0)}</small></li>`)
     .join('');
-  return raw(`<div class="donut"><svg viewBox="0 0 160 160" width="160" height="160" role="img"><circle r="${r}" cx="80" cy="80" fill="none" stroke="var(--line)" stroke-width="22"/>${segs.join('')}<text x="80" y="78" text-anchor="middle" class="donut-total">${escapeSvg(opts.center ?? (opts.money ? eur(total) : num(total)))}</text><text x="80" y="96" text-anchor="middle" class="donut-sub">total</text></svg><ul class="donut-legend">${legend || '<li class="muted">Aucune donnée</li>'}</ul></div>`);
+  return raw(`<div class="donut"><svg viewBox="0 0 160 160" width="160" height="160" role="img"><circle r="${r}" cx="80" cy="80" fill="none" stroke="var(--line)" stroke-width="22"/>${segs.join('')}<text x="80" y="78" text-anchor="middle" class="donut-total">${escapeSvg(opts.center ?? (opts.money ? eur(total) : num(total)))}</text><text x="80" y="96" text-anchor="middle" class="donut-sub">${escapeSvg(t('total'))}</text></svg><ul class="donut-legend">${legend || `<li class="muted">${escapeSvg(t('Aucune donnée'))}</li>`}</ul></div>`);
 }
 
 export function hbar(items: { label: string; value: number }[], opts: { money?: boolean } = {}): SafeHtml {

@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { all, get, nextRef, run, scalar, setting, settings, tx } from '../db/index.ts';
 import { audit, can, flash, NotFoundError, requirePerm } from '../lib/auth.ts';
 import { formatIban } from '../lib/belgium.ts';
-import { addDays, eur, fmtDate, moneyInput, parseMoney, today } from '../lib/format.ts';
+import { addDays, eur, fmtDate, moneyInput, parseMoney, pct, today } from '../lib/format.ts';
 import { html, nl2br } from '../lib/html.ts';
 import { queueEmail } from '../lib/mailer.ts';
 import { Form, qs } from '../lib/validate.ts';
@@ -72,7 +72,7 @@ async function invoiceForm(req: Request, res: Response, inv: Partial<Invoice>, l
             <td><input name="line_desc" value="${l.description}" maxlength="300" required></td>
             <td><input name="line_qty" value="${l.qty}" inputmode="decimal" required></td>
             <td><input name="line_price" value="${moneyInput(l.unit_price_cents)}" inputmode="decimal" required></td>
-            <td><select name="line_vat">${[0, 6, 12, 21].map((v) => html`<option value="${v}" ${v === l.vat_rate ? 'selected' : ''}>${v} %</option>`)}</select></td>
+            <td><select name="line_vat">${[0, 6, 12, 21].map((v) => html`<option value="${v}" ${v === l.vat_rate ? 'selected' : ''}>${pct(v)}</option>`)}</select></td>
             <td><button type="button" class="icon-btn" data-remove-line aria-label="Supprimer la ligne">${icon('trash')}</button></td></tr>`)}
         </tbody></table>
         <button type="button" class="btn btn-ghost btn-sm" data-add-line>${icon('plus')}Ajouter une ligne</button>
@@ -186,7 +186,7 @@ r.get('/:id', requirePerm('finance:read'), async (req, res) => {
     <div class="grid-2-1">
       <div class="stack">
         ${card('Détail', html`<table class="table"><thead><tr><th>Description</th><th class="right">Qté</th><th class="right">PU HT</th><th class="right">TVA</th><th class="right">Total HT</th></tr></thead><tbody>
-          ${lines.map((l) => html`<tr><td>${l.description}</td><td class="right">${l.qty}</td><td class="right">${eur(l.unit_price_cents)}</td><td class="right">${l.vat_rate} %</td><td class="right">${eur(lineTotal(l))}</td></tr>`)}
+          ${lines.map((l) => html`<tr><td>${l.description}</td><td class="right">${l.qty}</td><td class="right">${eur(l.unit_price_cents)}</td><td class="right">${pct(l.vat_rate)}</td><td class="right">${eur(lineTotal(l))}</td></tr>`)}
           </tbody><tfoot><tr><td colspan="4" class="right">Total HT</td><td class="right">${eur(i.total_ht_cents)}</td></tr><tr><td colspan="4" class="right">TVA</td><td class="right">${eur(i.total_vat_cents)}</td></tr><tr><td colspan="4" class="right"><strong>Total TTC</strong></td><td class="right"><strong>${eur(i.total_ttc_cents)}</strong></td></tr></tfoot></table>`, { flush: true })}
         ${await documentsCard(req, 'invoice', i.id, `/factures/${i.id}/documents`)}
       </div>
@@ -281,7 +281,7 @@ r.get('/:id/imprimer', requirePerm('finance:read'), async (req, res) => {
       <div class="right"><h2>Facture</h2><p>N° <strong>${i.ref ?? '—'}</strong></p><p>Date : ${fmtDate(i.date)}<br>Échéance : ${fmtDate(i.due_date)}</p></div></header>
     <section class="doc-to"><span class="muted">Facturé à</span><strong>${i.customer_name}</strong><span>${nl2br(i.customer_address)}</span>${i.customer_vat ? html`<span>TVA : ${i.customer_vat}</span>` : ''}</section>
     <table class="doc-table"><thead><tr><th>Description</th><th class="right">Qté</th><th class="right">PU HT</th><th class="right">TVA</th><th class="right">Total HT</th></tr></thead>
-      <tbody>${lines.map((l) => html`<tr><td>${l.description}</td><td class="right">${l.qty}</td><td class="right">${eur(l.unit_price_cents)}</td><td class="right">${l.vat_rate} %</td><td class="right">${eur(lineTotal(l))}</td></tr>`)}</tbody>
+      <tbody>${lines.map((l) => html`<tr><td>${l.description}</td><td class="right">${l.qty}</td><td class="right">${eur(l.unit_price_cents)}</td><td class="right">${pct(l.vat_rate)}</td><td class="right">${eur(lineTotal(l))}</td></tr>`)}</tbody>
       <tfoot><tr><td colspan="4" class="right">Total HT</td><td class="right">${eur(i.total_ht_cents)}</td></tr>
         ${[...byRate].filter(([r]) => r > 0).map(([rate, base]) => html`<tr><td colspan="4" class="right">TVA ${rate} % sur ${eur(base)}</td><td class="right">${eur(Math.round((base * rate) / 100))}</td></tr>`)}
         <tr><td colspan="4" class="right"><strong>Total TTC</strong></td><td class="right"><strong>${eur(i.total_ttc_cents)}</strong></td></tr></tfoot></table>

@@ -4,7 +4,8 @@ import { all, get, run, scalar, settings } from '../db/index.ts';
 import { audit, destroySession, flash, rateLimited, readFlash, requireMember } from '../lib/auth.ts';
 import { formatIban } from '../lib/belgium.ts';
 import { eur, fmtDate, fmtLocalDateTime, initials, sqlNow, today } from '../lib/format.ts';
-import { html, safeColor } from '../lib/html.ts';
+import { escapeHtml, html, raw } from '../lib/html.ts';
+import { translateText } from '../lib/i18n.ts';
 import { queueEmail } from '../lib/mailer.ts';
 import { decrypt, mask } from '../lib/security.ts';
 import { deleteFiles } from '../lib/storage.ts';
@@ -12,7 +13,7 @@ import { Form } from '../lib/validate.ts';
 import { customFields, getMember, getType, memberName, subscriptionState, type Member } from '../services/members.ts';
 import { renewalRequest } from '../services/payments.ts';
 import { memberFields, parseMember } from '../views/memberForm.ts';
-import { authPage, embedClass, homeSpace, portalMeta, spaceMenu, userSpaces } from '../views/layout.ts';
+import { authPage, embedClass, homeSpace, htmlAttrs, langSelect, MSGS, portalMeta, spaceMenu, userSpaces } from '../views/layout.ts';
 import { spaceBanner } from '../views/spaces.ts';
 import { badge, btn, card, csrf, empty, field, icon, input, pageHeader, postBtn, stat } from '../views/ui.ts';
 import { issueUserToken } from './auth.ts';
@@ -26,10 +27,10 @@ export function portalPage(req: Request, res: Response, title: string, body: unk
   const f = readFlash(req, res);
   const spaces = userSpaces(req);
   const link = (href: string, label: string) => html`<a href="${href}" class="${req.originalUrl === href || (href !== '/espace' && req.originalUrl.startsWith(href)) ? 'active' : ''}">${label}</a>`;
-  return '<!doctype html>' + html`<html lang="fr" style="--accent:${safeColor(s.org_color, '#4f46e5')}">
+  return '<!doctype html>' + html`<html ${htmlAttrs(s)}>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>${title} · ${s.org_name}</title><link rel="stylesheet" href="/static/app.css?v=7"><script src="/static/app.js?v=7" defer></script>${portalMeta(req)}</head>
-<body class="portal${embedClass(req)}">
+<title>${translateText(title)} · ${s.org_name}</title><link rel="stylesheet" href="/static/app.css?v=8"><script src="/static/app.js?v=8" defer></script>${portalMeta(req)}</head>
+<body class="portal${embedClass(req)}" ${MSGS()}>
   ${spaceBanner(req, spaces, 'perso', homeSpace(req))}
   <header class="public-head">
     <a class="brand" href="/espace"><span class="brand-logo">${initials(s.org_name)}</span><span class="brand-text"><strong>${s.org_name}</strong><small>Espace membre</small></span></a>
@@ -37,11 +38,12 @@ export function portalPage(req: Request, res: Response, title: string, body: unk
       ${link('/espace', 'Accueil')}${link('/espace/profil', 'Mon profil')}${link('/espace/cotisations', 'Cotisations')}${link('/espace/evenements', 'Événements')}${link('/compte/securite', 'Sécurité')}
       ${config.portal.url ? html`<a href="${config.portal.url}">Portail</a>` : ''}
       ${spaces.length > 1 ? spaceMenu(req, spaces, 'perso', 'down') : ''}
+      ${langSelect(req)}
       <form method="post" action="/deconnexion">${csrf(req)}<button class="btn btn-secondary btn-sm" type="submit">${icon('logout')}Déconnexion</button></form>
     </nav>
   </header>
   <main class="public-main wide">
-    ${f ? html`<div class="flash flash-${f.type}"><span>${f.text}</span></div>` : ''}
+    ${f ? html`<div class="flash flash-${f.type}"><span>${raw(escapeHtml(translateText(f.text)))}</span></div>` : ''}
     ${body}
   </main>
 </body></html>`.value;
@@ -146,7 +148,7 @@ async function profilePage(req: Request, res: Response, m: Member, errors: Recor
       <p>Vous pouvez télécharger l'ensemble des données que nous détenons à votre sujet, ou les supprimer.</p>
       <div class="actions-row">
         ${btn('Télécharger mes données (JSON)', '/espace/donnees.json', { icon: 'download' })}
-        ${m.deletion_requested_at ? badge(`Suppression demandée le ${fmtDate(m.deletion_requested_at)}`, 'amber') : postBtn(req, '/espace/suppression', 'Supprimer mes données personnelles', { tone: 'danger', confirm: "Supprimer définitivement vos données personnelles et fermer votre espace membre ? Vos cotisations, dons et factures restent conservés le temps exigé par la loi, avec seulement votre nom et votre adresse. Action irréversible." })}
+        ${m.deletion_requested_at ? badge(translateText(`Suppression demandée le ${fmtDate(m.deletion_requested_at)}`), 'amber') : postBtn(req, '/espace/suppression', 'Supprimer mes données personnelles', { tone: 'danger', confirm: "Supprimer définitivement vos données personnelles et fermer votre espace membre ? Vos cotisations, dons et factures restent conservés le temps exigé par la loi, avec seulement votre nom et votre adresse. Action irréversible." })}
       </div>`)}
   `);
 }

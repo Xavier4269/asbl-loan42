@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { all, scalar } from '../db/index.ts';
 import { can, requirePerm } from '../lib/auth.ts';
 import { eur, monthLabel, num, pct, today } from '../lib/format.ts';
+import { t as tr } from '../lib/i18n.ts';
 import { html } from '../lib/html.ts';
 import { appPage } from '../views/layout.ts';
 import { barChart, card, donut, hbar, MEMBER_STATUS, pageHeader, stackedBars, stat } from '../views/ui.ts';
@@ -57,7 +58,7 @@ r.get('/', requirePerm('members:read'), async (req, res) => {
     ${pageHeader('Statistiques', { subtitle: 'Évolution et composition de la base de membres, finances et activités.' })}
     <div class="stats">
       ${stat('Membres actifs', num(byStatus.find((s) => s.status === 'active')?.n ?? 0))}
-      ${stat(`Taux de renouvellement ${year}`, pct(retention), { hint: `${num(renewed)} / ${num(lastYearPayers)} cotisants ${year - 1}`, tone: retention >= 70 ? 'green' : retention >= 50 ? 'amber' : 'red' })}
+      ${stat(`Taux de renouvellement ${year}`, pct(retention), { hint: tr('{0} / {1} cotisants {2}', num(renewed), num(lastYearPayers), year - 1), tone: retention >= 70 ? 'green' : retention >= 50 ? 'amber' : 'red' })}
       ${stat(`Adhésions ${year}`, num(months.filter((m) => m.startsWith(String(year))).reduce((s, m) => s + (joins.get(m) ?? 0), 0)))}
       ${showFinance ? stat(`Cotisation moyenne ${year}`, eur(Math.round(avgSub))) : ''}
     </div>

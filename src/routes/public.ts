@@ -4,7 +4,8 @@ import { config, stripeEnabled } from '../config.ts';
 import { all, get, nextRef, run, scalar, setting, settings } from '../db/index.ts';
 import { audit, flash, isEmbedded, rateLimited } from '../lib/auth.ts';
 import { epcPayload, formatCompanyNumber, formatIban, isValidCompanyNumber } from '../lib/belgium.ts';
-import { COUNTRIES, eur, fmtDate, fmtLocalDateTime, moneyInput, splitFullName, sqlNow, today } from '../lib/format.ts';
+import { COUNTRIES, eur, fmtDate, fmtLocalDateTime, moneyInput, monthShort, splitFullName, sqlNow, today } from '../lib/format.ts';
+import { translateText } from '../lib/i18n.ts';
 import { html, nl2br, raw, safeColor, type SafeHtml } from '../lib/html.ts';
 import { queueEmail } from '../lib/mailer.ts';
 import { clearPortalPrefill, readPortalPrefill } from '../lib/portal-sso.ts';
@@ -217,7 +218,7 @@ r.get('/agenda', async (req, res) => {
     ${events.length ? html`<div class="event-list">${events.map((e) => {
       const [y, mo, d] = e.starts_at.slice(0, 10).split('-');
       return html`<a class="event-card" href="/agenda/${e.slug}">
-        <span class="event-date"><b>${d}</b><small>${['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'][Number(mo) - 1]} ${y}</small></span>
+        <span class="event-date"><b>${d}</b><small>${monthShort(Number(mo))} ${y}</small></span>
         <span><strong>${e.title}</strong><span class="muted small">${fmtLocalDateTime(e.starts_at)}${e.location ? ` · ${e.location}` : ''}</span></span>
         <span class="price">${e.price_cents ? eur(e.price_cents) : 'Gratuit'}</span>
       </a>`;
@@ -236,7 +237,7 @@ async function eventPage(req: Request, res: Response, e: EventRow, errors: Recor
       ${card('', html`<div class="prose">${nl2br(e.description)}</div>`)}
       ${card('Inscription', open ? html`
         <p class="price-lg">${e.price_cents ? eur(e.price_cents) : 'Gratuit'}${e.member_price_cents !== null && e.member_price_cents !== e.price_cents ? html`<small> · membres : ${eur(e.member_price_cents)}</small>` : ''}</p>
-        ${left !== null ? html`<p class="muted small">${left} place${left > 1 ? 's' : ''} restante${left > 1 ? 's' : ''}</p>` : ''}
+        ${left !== null ? html`<p class="muted small">${left > 1 ? html`${left} places restantes` : html`${left} place restante`}</p>` : ''}
         <form method="post" action="/agenda/${e.slug}" class="stack">${csrf(req)}${HONEYPOT}
           ${field('Nom complet', input('name', v.name, { required: true, autocomplete: 'name', maxlength: 120 }), { required: true, error: errors.name })}
           ${field('E-mail', input('email', v.email, { type: 'email', required: true, autocomplete: 'email' }), { required: true, error: errors.email, hint: e.member_price_cents !== null ? "Utilisez l'adresse de votre adhésion pour bénéficier du tarif membre." : undefined })}
@@ -401,7 +402,7 @@ r.get('/payer/:token', async (req, res) => {
   const s = settings();
   if (pr.status === 'paid') {
     return void res.send(publicPage(req, res, 'Paiement reçu', html`<div class="card card-body center-box"><div class="success-icon">${icon('check')}</div>
-      <h1>Paiement reçu</h1><p>${pr.description}</p><p class="price-lg">${eur(pr.amount_cents)}</p><p class="muted">Merci ! Un reçu vous a été envoyé par e-mail.</p></div>`));
+      <h1>Paiement reçu</h1><p>${translateText(pr.description)}</p><p class="price-lg">${eur(pr.amount_cents)}</p><p class="muted">Merci ! Un reçu vous a été envoyé par e-mail.</p></div>`));
   }
   if (pr.status === 'cancelled' || pr.expires_at < sqlNow()) {
     return void res.status(410).send(publicPage(req, res, 'Paiement', empty('Demande expirée', "Cette demande de paiement n'est plus active. Contactez l'association.")));
@@ -414,7 +415,7 @@ r.get('/payer/:token', async (req, res) => {
       <div class="pay-summary">
         <span class="muted">Montant à régler</span>
         <strong class="price-xl">${eur(pr.amount_cents)}</strong>
-        <p>${pr.description}</p>
+        <p>${translateText(pr.description)}</p>
         <span class="muted small">Bénéficiaire : ${s.org_name}</span>
       </div>
       <div class="pay-methods">

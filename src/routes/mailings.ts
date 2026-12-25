@@ -3,6 +3,7 @@ import { config, smtpEnabled } from '../config.ts';
 import { all, get, run, scalar, settings, tx } from '../db/index.ts';
 import { audit, flash, NotFoundError, requirePerm } from '../lib/auth.ts';
 import { addDays, fmtDate, fmtDateTime, num, sqlNow, today } from '../lib/format.ts';
+import { translateText } from '../lib/i18n.ts';
 import { html, nl2br } from '../lib/html.ts';
 import { processOutbox, queueEmail, renderTemplate } from '../lib/mailer.ts';
 import { hmac } from '../lib/security.ts';
@@ -83,7 +84,7 @@ async function mailingForm(req: Request, res: Response, m: Partial<Mailing>, err
       <div class="card card-body stack">
         <h3>Destinataires</h3>
         ${field('Statut', html`<div class="chips">${[['active', 'Validés'], ['draft', 'À valider'], ['resigned', 'Résiliés']].map(([k, l]) => html`<label class="chip-check"><input type="checkbox" name="statuses" value="${k}" ${f.statuses.includes(k) ? 'checked' : ''}><span>${l}</span></label>`)}</div>`)}
-        ${field('Types', html`<div class="chips">${(await activeTypes()).map((t) => html`<label class="chip-check"><input type="checkbox" name="types" value="${t.id}" ${f.types.includes(t.id) ? 'checked' : ''}><span>${t.label}</span></label>`)}</div>`, { hint: 'Aucun = tous' })}
+        ${field('Types', html`<div class="chips">${(await activeTypes()).map((t) => html`<label class="chip-check"><input type="checkbox" name="types" value="${t.id}" ${f.types.includes(t.id) ? 'checked' : ''}><span>${t.label}</span></label>`)}</div>`, { hint: translateText('Aucun = tous') })}
         ${tags.length ? field('Catégories', html`<div class="chips">${tags.map((t) => html`<label class="chip-check"><input type="checkbox" name="tags" value="${t.id}" ${f.tags.includes(t.id) ? 'checked' : ''}><span>${t.label}</span></label>`)}</div>`) : ''}
         ${field('Cotisation', html`<select name="sub">${[['', 'Toutes'], ['ok', 'À jour'], ['expiring', 'Expire sous 30 j'], ['late', 'En retard / aucune']].map(([k, l]) => html`<option value="${k}" ${f.sub === k ? 'selected' : ''}>${l}</option>`)}</select>`)}
       </div>
@@ -156,7 +157,7 @@ r.get('/:id', requirePerm('mailing:send'), async (req, res) => {
   const list = await recipients(JSON.parse(m.filters_json), !!m.statutory);
   const sample = list[0];
   res.send(appPage(req, res, m.subject, html`
-    ${pageHeader(m.subject, { crumbs: [['E-mailings', '/emailings']], subtitle: html`${m.statutory ? badge('Statutaire', 'violet') : badge('Information (abonnés uniquement)', 'blue')} ${m.status === 'sent' ? badge(`Envoyé le ${fmtDateTime(m.sent_at)} à ${m.recipients_count} destinataires`, 'green') : badge('Brouillon', 'gray')}`,
+    ${pageHeader(m.subject, { crumbs: [['E-mailings', '/emailings']], subtitle: html`${m.statutory ? badge('Statutaire', 'violet') : badge('Information (abonnés uniquement)', 'blue')} ${m.status === 'sent' ? badge(translateText(`Envoyé le ${fmtDateTime(m.sent_at)} à ${m.recipients_count} destinataires`), 'green') : badge('Brouillon', 'gray')}`,
       actions: m.status === 'draft' ? html`${btn('Modifier', `/emailings/${m.id}/modifier`, { icon: 'edit' })}${list.length ? postBtn(req, `/emailings/${m.id}/envoyer`, `Envoyer à ${list.length} destinataire(s)`, { tone: 'primary', icon: 'send', confirm: `Envoyer cet e-mail à ${list.length} destinataire(s) ? Cette action est irréversible.` }) : ''}${postBtn(req, `/emailings/${m.id}/supprimer`, '', { tone: 'ghost', icon: 'trash', confirm: 'Supprimer ce brouillon ?' })}` : '' })}
     <div class="grid-2-1">
       ${card('Aperçu', sample ? html`<p class="muted small">Pour : ${sample.email}</p><div class="mail-preview">${nl2br(personalize(m, sample))}</div>` : empty('Aucun destinataire', 'Aucun membre ne correspond aux critères (ou n’a donné son consentement).'))}

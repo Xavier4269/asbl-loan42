@@ -94,6 +94,7 @@ La commande affiche un lien d'activation pour choisir le mot de passe.
 | **Registre des membres** | Registre légal (art. 9:3 CSA), imprimable et exportable |
 | **Statistiques** | Entrées et sorties, taux de renouvellement, répartition par type, âge et localité, recettes par année |
 | **Administration** | Paramètres, utilisateurs et rôles, journal d'audit, sauvegarde |
+| **Langues** | Interface en français, anglais, néerlandais, allemand, espagnol, italien, portugais, arabe (de droite à gauche) et chinois, comme gestion-construction ; choix mémorisé par utilisateur et par adhérent, e-mails dans la langue du destinataire |
 
 ## Sécurité
 
@@ -126,6 +127,16 @@ npm run dev        # rechargement automatique
 npm run typecheck  # vérification TypeScript
 npm test           # tests unitaires
 ```
+
+Langues : le français est la langue source, écrit directement dans le code. Les textes affichés sont rassemblés dans `i18n/catalogue.json` et traduits dans `i18n/<code>.json` ; les données saisies (noms, libellés, présentations) ne sont jamais traduites. Après avoir ajouté ou modifié un texte :
+
+```powershell
+npm run i18n:extraire                      # met à jour le catalogue et affiche ce qui manque
+npm run i18n:fichiers -- exporter trad nl  # trad/source.txt (français) et trad/nl.txt à compléter, « n|texte »
+npm run i18n:fichiers -- importer nl trad/nl.txt trad/numeros.json
+```
+
+`npm run i18n:traduire` fait la traduction automatiquement si `ANTHROPIC_API_KEY` est défini.
 
 Architecture : Node.js (TypeScript), Express 5 et PostgreSQL (Supabase) via `postgres`. Le rendu se fait côté serveur, sans framework front-end. Sur Vercel, l'application compilée (`dist/`) est servie par une seule fonction (`api/index.js`).
 

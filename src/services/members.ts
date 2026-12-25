@@ -1,5 +1,6 @@
 import { all, get, nextRef, run, scalar, setting, tx } from '../db/index.ts';
 import { addDays, addMonths, daysBetween, sqlNow, today } from '../lib/format.ts';
+import { currentLang } from '../lib/i18n.ts';
 import { randomToken } from '../lib/security.ts';
 import type { Tone } from '../views/ui.ts';
 
@@ -37,6 +38,8 @@ export interface Member {
   custom_json: string;
   card_token: string;
   source: string;
+  /** Langue des e-mails envoyés au membre (adhésion en ligne, sélecteur de langue de son compte). */
+  locale: string | null;
   deletion_requested_at: string | null;
   anonymized_at: string | null;
   created_at: string;
@@ -99,12 +102,14 @@ export async function createMember(data: Partial<Member> & { type_id: number }, 
     const r = await run(
       `INSERT INTO members (ref, type_id, nature, civility, first_name, last_name, company, company_number, email, phone, mobile,
         address, postal_code, city, region, country, birth_date, national_id_enc, iban_enc, status, public_profile, newsletter_consent,
-        gdpr_consent_at, joined_at, note_private, note_public, custom_json, card_token, source)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        gdpr_consent_at, joined_at, note_private, note_public, custom_json, card_token, source, locale)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ref, data.type_id, data.nature ?? 'physique', data.civility, data.first_name, data.last_name, data.company, data.company_number,
       data.email, data.phone, data.mobile, data.address, data.postal_code, data.city, data.region ?? null, data.country ?? 'BE', data.birth_date,
       data.national_id_enc, data.iban_enc, data.status ?? 'draft', data.public_profile ?? 0, data.newsletter_consent ?? 0,
       data.gdpr_consent_at, data.joined_at ?? today(), data.note_private, data.note_public, data.custom_json ?? '{}', randomToken(18), source,
+      // Adhésion en ligne : la langue de la page sera celle des e-mails envoyés au membre
+      data.locale ?? (source === 'public' ? currentLang().code : null),
     );
     if (data.status === 'active') await run('UPDATE members SET validated_at = ? WHERE id = ?', sqlNow(), r.id);
     return r.id;
